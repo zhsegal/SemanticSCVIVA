@@ -1,37 +1,57 @@
-# Temp / OS
-.DS_Store
-*~
-*.log
+# Data & model artifacts
+notebooks/cache/
+notebooks/results/
+notebooks/Data/
+notebooks/*.h5ad
+notebooks/*.pt
+notebooks/*.csv
+notebooks/*.png
+notebooks/*.pdf
 
 # Python
 __pycache__/
-.venv/
-.mypy_cache/
-.ruff_cache/
-.pytest_cache/
+*.py[cod]
 *.egg-info/
+dist/
+build/
+.eggs/
+*.egg
 
 # Jupyter
 .ipynb_checkpoints/
+notebooks/.ipynb_checkpoints/
 
-# Data, models, caches (never commit — see gitsave guard)
+# Environments
+.env
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# --- hardening (data / caches / runtime, repo-wide) ---
 data/
 Data/
 cache/
 results/
 figures/
 *.h5ad
-*.h5
 *.hdf5
+*.h5
 *.pt
 *.pth
 *.ckpt
 *.pkl
+*.parquet
 *.npy
 *.npz
-*.parquet
-*.csv
-*.tsv
-*.xlsx
-*.png
-*.pdf
+.DS_Store
+.claude/
+.claude-personal/
+.claudeignore
+.claudesignore
+*.out
+*.err
+*.log
