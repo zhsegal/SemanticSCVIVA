@@ -1,0 +1,37 @@
+# Temp / OS
+.DS_Store
+*~
+*.log
+
+# Python
+__pycache__/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data, models, caches (never commit — see gitsave guard)
+data/
+Data/
+cache/
+results/
+figures/
+*.h5ad
+*.h5
+*.hdf5
+*.pt
+*.pth
+*.ckpt
+*.pkl
+*.npy
+*.npz
+*.parquet
+*.csv
+*.tsv
+*.xlsx
+*.png
+*.pdf
