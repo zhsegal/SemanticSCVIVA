@@ -56,6 +56,9 @@ model.predict_niche_activation() # η̂
 - Conda env `neural_nmf_env` (editable `scvi-tools-neural-nmf` fork). Run training on a **GPU kernel**.
 - Don't execute notebooks on CPU here; edit and hand back to the user. CPU thread thrashing on this
   box is severe — for any CPU sanity check set `torch.set_num_threads(1)` / `OMP_NUM_THREADS=1`.
+- ⚠️ **Login node is fragile.** Heavy jobs AND big/expensive Bash commands (recursive find/rg over the
+  whole tree, huge reads) can crash the login kernel and lock the user out for a long time. Keep
+  commands cheap+scoped; hand heavy runs to the user's GPU kernel.
 
 ## Git
 
