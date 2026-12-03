@@ -1,30 +1,32 @@
 # SemanticSCVIVA
 
-Spatial extension of the **semantic model** ([SemanticSCVI](https://github.com/zhsegal/scvi-tools-neural-nmf)),
-built on **scVIVA**. A two-stage, niche-aware NMF model that learns interpretable gene
-programs — shared across cell types plus cell-type-specific — constrained by gene-embedding
-semantic priors, jointly with spatial neighborhood structure.
+**scVIVA on one cell type with a semantic linear program decoder**, built on the
+[SemanticSCVI fork of scvi-tools](https://github.com/zhsegal/scvi-tools-neural-nmf).
 
 ## Idea
 
-1. **Stage 1 — semantic seed.** Train `SemanticSCVI` on the expression; its latent replaces
-   scVIVA's scVI/SCANVI embedding and seeds the niche-activation (η) and composition (α) targets.
-2. **Stage 2 — joint spatial model.** Warm-start a joint model whose expression arm is the
-   semantic NMF decoder over a **structured latent** of size `n_latent × (1 + n_cell_types)`
-   (a shared block + one soft/hard-gated block per cell type), retrained alongside scVIVA's
-   niche and composition arms.
+1. **Stage 1 — niche targets from all cells.** scVI on every cell type gives each cell its neighbourhood
+   composition (α) and niche-activation (η) targets, exactly as in scVIVA.
+2. **Stage 2 — one cell type.** scVIVA is trained on a single cell type. Its expression decoder is replaced by K
+   additive, non-negative gene programs whose gene weights are read off a gene-embedding map (Geneformer), so each
+   program is a coherent, nameable gene set. scVIVA's niche and composition heads are unchanged.
+3. **Spillover control.** Genes that are higher in a cell's other-type neighbours are masked out of the programs, and a
+   fixed fraction of the neighbours' expression is admixed into the likelihood.
+
+Benchmarked on human and mouse bone-marrow Xenium 5K (classical monocytes) and human spleen Xenium Prime 5K (red pulp
+macrophages) against shuffled-embedding, free-linear, plain scVIVA, cNMF and LDVAE. Design and results:
+[`docs/V3_TRACKING.md`](docs/V3_TRACKING.md).
 
 ## Where things live
 
-- **Model code** lives in the fork: `scvi-tools-neural-nmf/src/scvi/external/semantic_scviva/`
-  (`SemanticSCVIVA`, `semantic_nicheVAE`). This repo holds the **analysis**.
-- `notebooks/01_simulation.ipynb` — ground-truth simulation + recovery / ablations.
-- `notebooks/02_open_dataset.ipynb` — real spatial data end-to-end + pre-vs-post-spatial benchmark.
+- **Model code** is in the fork: `scvi-tools-neural-nmf/src/scvi/external/semantic_scviva/`.
+- **This repo** is the analysis pipeline, `notebooks/v3/`: `prep_single_type.py` → `train_single_type.py` →
+  `bench_single_type.py` → `judge_single_type.py`, plus `baselines_single_type.py` and dataset builders.
 
 ## Setup
 
-Conda env `neural_nmf_env` (the editable `scvi-tools-neural-nmf` fork). Run training on a GPU kernel.
+Conda env `neural_nmf_env` (the editable `scvi-tools-neural-nmf` fork); training needs a GPU.
 
 ```python
-from scvi.external import SemanticSCVIVA
+from scvi.external.semantic_scviva import SemanticSCVIVAst
 ```

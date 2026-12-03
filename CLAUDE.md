@@ -1,64 +1,61 @@
 # SemanticSCVIVA
 
-Spatial extension of **SemanticSCVI** (the semantic model) built on **scVIVA**. Two-stage,
-niche-aware NMF with shared + cell-type-specific gene programs under a gene-embedding semantic prior.
+**scVIVA on one cell type with a semantic linear program decoder.** Niche targets come from all cell types; the model
+itself sees one type and learns K interpretable, non-negative gene programs read off a gene-embedding map, next to
+scVIVA's unchanged niche heads.
 
 - **Model code lives in the fork**, not here: `scvi-tools-neural-nmf/src/scvi/external/semantic_scviva/`
-  (`SemanticSCVIVA`, `semantic_nicheVAE`). This repo is **analysis only** (notebooks + thin helpers).
+  (`_model_st.py: SemanticSCVIVAst`, `_module_st.py: SemanticNicheVAEst`; `_model_v2.py` / `_module_v2.py` hold the
+  shared decoder and init helpers and the single-cell arm used by the SemanticSCVI benchmark). This repo is
+  **analysis only**.
+- Design, arms, results: `docs/V3_TRACKING.md`.
 - Progress: log significant changes to Notion per the protocol in root `../.claude/CLAUDE.md`
   → this project's page id is `38b57932-739c-816e-b1f1-c1104f7b7814`.
   Fork-side edits under `src/scvi/external/semantic_scviva/` belong to **this** project — log them here.
+- Everything before the single-type model (V1 two-stage structured-latent model, V2, their notebooks, caches) is in
+  `../_archive/SemanticSCVIVA_pre_v3/` (untracked).
 
-## Architecture (recap)
+## Frozen design (2026-12-03)
 
-- **Two-stage**: (1) `SemanticSCVI` trained on expression → its latent is written to `obsm["X_scVI"]`
-  and seeds scVIVA's niche-activation (η) and composition (α) targets, replacing scVI/SCANVI;
-  (2) `SemanticSCVIVA.from_semantic_scvi` warm-starts the decoder and trains the joint model.
-- **Expression arm** = positive linear NMF decoder (`softplus` weights) + semantic prior
-  (centroid/geometric) + decorrelation, over a **structured latent** `n_latent × (1 + n_labels)`
-  (shared block + one block per cell type).
-- **Gate** (`gate_mode`): `"soft"` (learned softmax over type-blocks, default), `"hard"`
-  (label one-hot — each cell uses shared + its own block), `"soft_label_blend"`.
-- **Spatial arms** = scVIVA's `NicheDecoder` (η, masked by composition) + `DirichletDecoder` (α),
-  unchanged, fed the un-expanded `n_latent` latent.
-- Warmup: semantic loss off for the first `warmup_epochs` (`SemanticWarmupCallback`), KL warmup via `n_epochs_kl_warmup`.
+1. resolVI-corrected counts (optional; raw counts work).
+2. Stage 1: scVI on **all** cell types → α (composition) and η (niche activation) targets, k = 20 neighbours.
+3. Stage 2: scVIVA on **one** cell type. Expression decoder = additive non-negative programs on the Geneformer map
+   (arm `A2`: abtt embedding, residual ±3, NMF-residual init, decorrelation 200), K = 10. scVIVA `NicheDecoder` +
+   `DirichletDecoder` unchanged.
+4. Spillover: local-marker gene mask (≥2× in other-type neighbours, CP10k ≥ 1) + fixed-ρ neighbour admixture × 0.5
+   (arm `S5`, `rho_scale=0.5`).
+5. Training: 200 epochs without the spatial loss → 40 epochs with `spatial_weight=10`.
+
+Open weakness: programs carry a donor/sample effect (η² ≈ 0.2–0.3).
+
+## Pipeline (`notebooks/v3/`)
+
+```
+prep_single_type.py   --dataset <ds> --step {resolvi|prep|nbr} [--counts raw]   # cache/<ds>[_raw]_st/prep
+train_single_type.py  --dataset <ds> --arm S5 --seed 0 --tag sc50 --set rho_scale=0.5
+baselines_single_type.py --dataset <ds> --method {cnmf|ldvae} --seed 0
+bench_single_type.py  --dataset <ds>            # cache/<ds>_st/bench/summary.csv
+judge_single_type.py  --dataset <ds> --stage post
+```
+
+- `st_lib.py` — arms (`A1`–`A7` decoder ablations, `S1`–`S5` spillover variants), fitting, caching.
+- Datasets (`prep_single_type.py: DATASETS`): `human_bm` (Xenium 5K, classical monocytes), `mouse_bm`, `spleen`
+  (Xenium Prime 5K, red pulp macrophages). Builders: `build_human_bm.py`, `build_spleen_xe5k.py`,
+  `../build_mm_xenium.py`, `../build_mouse_xenium.py`.
+- LSF launchers: `jobs_st_train.sh`, `jobs_st_sweep.sh`, `jobs_st_baseline.sh`; generic wrapper `_run_py.sh`.
+- Judge: score all arms of a dataset in **one** session with a fresh `bench/judge_cache.pkl` — scores drift between
+  sessions.
 
 ## Required AnnData layout
 
-- counts in `X` (and ideally `layers["counts"]`), `obs["cell_type"]`, `obs["sample"]` (spatial slide/donor),
-  `obsm["spatial"]` (2D coords). Optional `batch_key`.
-
-## Typical workflow
-
-```python
-import sys; sys.path.insert(0, "../../scvi-tools-neural-nmf/notebooks")  # benchmark_helpers
-from benchmark_helpers import train_or_load_semantic_scviva
-stage1, model = train_or_load_semantic_scviva(
-    adata, semantic_map, cache_dir=CACHE, force_train=False,
-    max_epochs=200, warmup_epochs=20, labels_key="cell_type", sample_key="sample",
-    n_latent=10, gate_mode="soft", coherence_weight=2000.0, loss_mode="geometric",
-)
-model.get_loadings()             # genes × (shared + per-cell-type) factors
-model.predict_neighborhood()     # α̂
-model.predict_niche_activation() # η̂
-```
-
-## Notebooks
-
-- `notebooks/01_simulation.ipynb` — ground-truth simulation (shared + type-specific programs, spatial
-  domains, semantic-consistent gene embeddings); recovers loadings/gate/α/η; ablations (soft vs hard,
-  ±semantic, ±spatial, vs plain SemanticSCVI).
-- `notebooks/02_open_dataset.ipynb` — real spatial data end-to-end + the reference notebook's
-  `SemanticBenchmark` run comparing **pre-spatial** (`SemanticSCVI`) vs **post-spatial** (`SemanticSCVIVA`).
+Counts in `layers["counts"]`, `obs["cell_type"]`, `obs["sample"]` (slide/donor), `obsm["spatial"]`; a gene-embedding
+map `{"map": tensor[G, D], "genes": [...]}`.
 
 ## Execution
 
-- Conda env `neural_nmf_env` (editable `scvi-tools-neural-nmf` fork). Run training on a **GPU kernel**.
-- Don't execute notebooks on CPU here; edit and hand back to the user. CPU thread thrashing on this
-  box is severe — for any CPU sanity check set `torch.set_num_threads(1)` / `OMP_NUM_THREADS=1`.
-- ⚠️ **Login node is fragile.** Heavy jobs AND big/expensive Bash commands (recursive find/rg over the
-  whole tree, huge reads) can crash the login kernel and lock the user out for a long time. Keep
-  commands cheap+scoped; hand heavy runs to the user's GPU kernel.
+- Conda env `neural_nmf_env` (editable `scvi-tools-neural-nmf` fork). Training runs on WEXAC GPU via bsub
+  (`gsla_high_gpu -n 1`), CPU steps on `short`; see memory `wexac-queue-guide`.
+- ⚠️ **Login node is fragile.** No training, no big recursive find/rg, no huge reads there.
 
 ## Git
 
